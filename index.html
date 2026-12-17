@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Show Buzzer</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #ef4444;
+      --danger-dark: #b91c1c;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      padding: 2rem;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      text-align: center;
+    }
+
+    h1 { margin-top: 0; font-size: 1.8rem; }
+    h2 { margin: 0.5rem 0; }
+    p { color: var(--muted); }
+
+    .hidden { display: none !important; }
+
+    input {
+      width: 100%;
+      padding: 14px;
+      margin: 10px 0;
+      border-radius: 8px;
+      border: 2px solid #334155;
+      background: #0f172a;
+      color: white;
+      font-size: 1.1rem;
+      text-align: center;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      margin: 8px 0;
+      border: none;
+      border-radius: 8px;
+      font-size: 1.1rem;
+      font-weight: bold;
+      cursor: pointer;
+      color: white;
+      background: var(--primary);
+      transition: transform 0.05s, background 0.2s;
+    }
+
+    button:hover:not(:disabled) { background: var(--primary-hover); }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover:not(:disabled) { background: #334155; }
+    .btn-warning { background: var(--warning); color: #000; }
+    .btn-warning:hover:not(:disabled) { background: #d97706; }
+    .btn-success { background: var(--success); color: #000; }
+    .btn-success:hover:not(:disabled) { background: #059669; }
+
+    .room-code {
+      font-size: 2.5rem;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: var(--warning);
+      background: #0f172a;
+      padding: 12px;
+      border-radius: 12px;
+      margin: 15px 0;
+      border: 2px dashed #334155;
+    }
+
+    .winner-box {
+      background: #0f172a;
+      border: 3px solid var(--success);
+      border-radius: 12px;
+      padding: 25px 15px;
+      margin: 20px 0;
+    }
+
+    .winner-box.waiting {
+      border-color: #334155;
+    }
+
+    .winner-name {
+      font-size: 2.4rem;
+      font-weight: 900;
+      color: var(--success);
+      word-break: break-word;
+    }
+
+    #buzzer-btn {
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ff6b6b, var(--danger));
+      box-shadow: 0 12px 0 var(--danger-dark), 0 20px 30px rgba(0, 0, 0, 0.5);
+      font-size: 2rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin: 25px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 6px solid #fca5a5;
+    }
+
+    #buzzer-btn:active:not(:disabled) {
+      transform: translateY(10px);
+      box-shadow: 0 2px 0 var(--danger-dark), 0 5px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    #buzzer-btn:disabled {
+      background: #334155;
+      border-color: #475569;
+      box-shadow: 0 6px 0 #1e293b;
+      color: var(--muted);
+      opacity: 1;
+    }
+
+    .player-list {
+      list-style: none;
+      padding: 0;
+      margin: 15px 0;
+      text-align: left;
+    }
+
+    .player-list li {
+      background: #0f172a;
+      padding: 10px 15px;
+      margin: 6px 0;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .badge {
+      font-size: 0.8rem;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-weight: bold;
+    }
+
+    .badge-active { background: var(--success); color: #000; }
+    .badge-locked { background: var(--danger); color: #fff; }
+    .badge-queue { background: var(--warning); color: #000; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. LANDING SCREEN -->
+  <div id="view-home" class="card">
+    <h1>🚨 Game Show Buzzer</h1>
+    <p>Host a room on a screen, or join from your phone.</p>
+    <button onclick="startHost()">Host a Game</button>
+    <button class="btn-secondary" onclick="showJoin()">Join as Player</button>
+  </div>
+
+  <!-- 2. JOIN SCREEN -->
+  <div id="view-join" class="card hidden">
+    <h1>Join Game</h1>
+    <input type="text" id="input-room" placeholder="4-LETTER ROOM CODE" maxlength="4" style="text-transform: uppercase;" />
+    <input type="text" id="input-name" placeholder="Your Name" maxlength="18" />
+    <button onclick="joinGame()">Enter Room</button>
+    <button class="btn-secondary" onclick="goHome()">Back</button>
+    <div id="join-status" style="color: var(--warning); margin-top: 10px;"></div>
+  </div>
+
+  <!-- 3. HOST / MODERATOR VIEW -->
+  <div id="view-host" class="card hidden">
+    <p style="margin-bottom: 0;">ROOM CODE</p>
+    <div id="host-room-code" class="room-code">----</div>
+
+    <div id="host-winner-box" class="winner-box waiting">
+      <div id="host-prompt-label" style="color: var(--muted); font-size: 0.9rem;">WAITING FOR BUZZ...</div>
+      <div id="host-winner-name" class="winner-name" style="color: var(--muted);">—</div>
+    </div>
+
+    <div style="display: flex; gap: 10px;">
+      <button id="btn-next" class="btn-warning" onclick="hostNextPlayer()" disabled>Wrong / Next Player</button>
+      <button id="btn-reset" class="btn-success" onclick="hostResetRound()">New Question</button>
+    </div>
+
+    <h3 style="margin-top: 25px; text-align: left; font-size: 1rem; color: var(--muted);">
+      Players (<span id="player-count">0</span>)
+    </h3>
+    <ul id="host-player-list" class="player-list"></ul>
+  </div>
+
+  <!-- 4. PLAYER VIEW -->
+  <div id="view-player" class="card hidden">
+    <h2 id="player-display-name">Player</h2>
+    <p id="player-room-label">Room: ----</p>
+
+    <button id="buzzer-btn" onclick="pressBuzzer()" disabled>WAIT</button>
+
+    <div id="player-feedback" style="font-size: 1.2rem; font-weight: bold; min-height: 30px;">
+      Connecting...
+    </div>
+  </div>
+
+  <script>
+    const APP_PREFIX = "gs-buzzer-v1-";
+    let peer = null;
+    let isHost = false;
+
+    let connections = {};
+    let buzzQueue = [];
+
+    let hostConn = null;
+    let myName = "";
+    let canBuzz = false;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'buzz') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.35);
+        gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } else if (type === 'wrong') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      } else if (type === 'reset') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(780, audioCtx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+      }
+    }
+
+    function showView(id) {
+      ['view-home', 'view-join', 'view-host', 'view-player'].forEach(v => {
+        document.getElementById(v).classList.add('hidden');
+      });
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function goHome() {
+      if (peer) peer.destroy();
+      showView('view-home');
+    }
+
+    function showJoin() {
+      showView('view-join');
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+      let code = "";
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function startHost() {
+      isHost = true;
+      const roomCode = generateRoomCode();
+      document.getElementById('host-room-code').textContent = roomCode;
+      showView('view-host');
+
+      peer = new Peer(APP_PREFIX + roomCode);
+
+      peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+          peer.destroy();
+          startHost();
+        } else {
+          alert("Network error: " + err.type);
+        }
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('data', (data) => handleHostData(conn, data));
+        conn.on('close', () => {
+          delete connections[conn.peer];
+          buzzQueue = buzzQueue.filter(id => id !== conn.peer);
+          updateHostUI();
+          broadcastState();
+        });
+      });
+    }
+
+    function handleHostData(conn, data) {
+      if (data.type === 'join') {
+        connections[conn.peer] = {
+          conn: conn,
+          name: data.name || "Player",
+          lockedOut: false
+        };
+        updateHostUI();
+        broadcastState();
+      }
+
+      if (data.type === 'buzz') {
+        const player = connections[conn.peer];
+        if (!player || player.lockedOut) return;
+
+        if (!buzzQueue.includes(conn.peer)) {
+          buzzQueue.push(conn.peer);
+          if (buzzQueue.length === 1) {
+            playSound('buzz');
+          }
+          updateHostUI();
+          broadcastState();
+        }
+      }
+    }
+
+    function hostNextPlayer() {
+      if (buzzQueue.length === 0) return;
+      playSound('wrong');
+
+      const wrongPlayerId = buzzQueue.shift();
+      if (connections[wrongPlayerId]) {
+        connections[wrongPlayerId].lockedOut = true;
+      }
+
+      updateHostUI();
+      broadcastState();
+    }
+
+    function hostResetRound() {
+      playSound('reset');
+      buzzQueue = [];
+      Object.values(connections).forEach(p => p.lockedOut = false);
+      updateHostUI();
+      broadcastState();
+    }
+
+    function broadcastState() {
+      const currentWinnerId = buzzQueue[0] || null;
+      const currentWinnerName = currentWinnerId && connections[currentWinnerId]
+        ? connections[currentWinnerId].name
+        : null;
+
+      Object.entries(connections).forEach(([peerId, player]) => {
+        player.conn.send({
+          type: 'state',
+          lockedOut: player.lockedOut,
+          inQueue: buzzQueue.includes(peerId),
+          winnerId: currentWinnerId,
+          winnerName: currentWinnerName
+        });
+      });
+    }
+
+    function updateHostUI() {
+      const winnerBox = document.getElementById('host-winner-box');
+      const promptLabel = document.getElementById('host-prompt-label');
+      const winnerNameEl = document.getElementById('host-winner-name');
+      const btnNext = document.getElementById('btn-next');
+
+      if (buzzQueue.length > 0 && connections[buzzQueue[0]]) {
+        const activePlayer = connections[buzzQueue[0]];
+        winnerBox.classList.remove('waiting');
+        promptLabel.textContent = "ANSWERING NOW:";
+        winnerNameEl.textContent = activePlayer.name;
+        winnerNameEl.style.color = "var(--success)";
+        btnNext.disabled = false;
+      } else {
+        winnerBox.classList.add('waiting');
+        promptLabel.textContent = "WAITING FOR BUZZ...";
+        winnerNameEl.textContent = "—";
+        winnerNameEl.style.color = "var(--muted)";
+        btnNext.disabled = true;
+      }
+
+      const listEl = document.getElementById('host-player-list');
+      const entries = Object.entries(connections);
+      document.getElementById('player-count').textContent = entries.length;
+      listEl.innerHTML = "";
+
+      entries.forEach(([id, p]) => {
+        const li = document.createElement('li');
+        let badge = `<span class="badge badge-active">Ready</span>`;
+
+        if (buzzQueue[0] === id) {
+          badge = `<span class="badge badge-active">1st - Answering</span>`;
+        } else if (buzzQueue.includes(id)) {
+          const pos = buzzQueue.indexOf(id) + 1;
+          badge = `<span class="badge badge-queue">#${pos} in queue</span>`;
+        } else if (p.lockedOut) {
+          badge = `<span class="badge badge-locked">Locked Out</span>`;
+        }
+
+        li.innerHTML = `<span>${escapeHTML(p.name)}</span> ${badge}`;
+        listEl.appendChild(li);
+      });
+    }
+
+    function joinGame() {
+      const roomCode = document.getElementById('input-room').value.trim().toUpperCase();
+      myName = document.getElementById('input-name').value.trim();
+      const statusEl = document.getElementById('join-status');
+
+      if (roomCode.length !== 4) {
+        statusEl.textContent = "Please enter a 4-letter room code.";
+        return;
+      }
+      if (!myName) {
+        statusEl.textContent = "Please enter your name.";
+        return;
+      }
+
+      statusEl.textContent = "Connecting to room...";
+      peer = new Peer();
+
+      peer.on('open', () => {
+        hostConn = peer.connect(APP_PREFIX + roomCode);
+
+        hostConn.on('open', () => {
+          hostConn.send({ type: 'join', name: myName });
+          document.getElementById('player-display-name').textContent = myName;
+          document.getElementById('player-room-label').textContent = "Room: " + roomCode;
+          showView('view-player');
+        });
+
+        hostConn.on('data', (data) => {
+          if (data.type === 'state') {
+            updatePlayerUI(data);
+          }
+        });
+
+        hostConn.on('close', () => {
+          alert("Host disconnected!");
+          goHome();
+        });
+      });
+
+      peer.on('error', (err) => {
+        statusEl.textContent = "Could not find room " + roomCode + ". Check the code and try again.";
+      });
+    }
+
+    function pressBuzzer() {
+      if (!canBuzz || !hostConn) return;
+      canBuzz = false;
+      playSound('buzz');
+      if (navigator.vibrate) navigator.vibrate(200);
+
+      hostConn.send({ type: 'buzz' });
+      const btn = document.getElementById('buzzer-btn');
+      btn.disabled = true;
+      btn.textContent = "BUZZED!";
+    }
+
+    function updatePlayerUI(state) {
+      const btn = document.getElementById('buzzer-btn');
+      const feedback = document.getElementById('player-feedback');
+
+      if (state.lockedOut) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "LOCKED";
+        feedback.textContent = "Wrong answer! Wait for next question.";
+        feedback.style.color = "var(--danger)";
+        return;
+      }
+
+      if (state.winnerId === peer.id) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "YOU!";
+        feedback.textContent = "🎉 You buzzed first! Answer now!";
+        feedback.style.color = "var(--success)";
+        return;
+      }
+
+      if (state.inQueue) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "QUEUED";
+        feedback.textContent = `${state.winnerName} is answering...`;
+        feedback.style.color = "var(--warning)";
+        return;
+      }
+
+      canBuzz = true;
+      btn.disabled = false;
+      btn.textContent = "BUZZ!";
+
+      if (state.winnerName) {
+        feedback.textContent = `${state.winnerName} is answering (Buzz to queue!)`;
+        feedback.style.color = "var(--warning)";
+      } else {
+        feedback.textContent = "Ready! Tap to buzz in!";
+        feedback.style.color = "var(--text)";
+      }
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+      }[tag]));
+    }
+  </script>
+</body>
+</html>
