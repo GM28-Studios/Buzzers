@@ -1,0 +1,1073 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Show Buzzer</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --danger: #ef4444;
+      --danger-dark: #b91c1c;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      padding: 2rem;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 560px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+      text-align: center;
+    }
+
+    h1 { margin-top: 0; font-size: 1.8rem; }
+    h2 { margin: 0.5rem 0; }
+    p { color: var(--muted); }
+
+    .hidden { display: none !important; }
+
+    input {
+      width: 100%;
+      padding: 14px;
+      margin: 10px 0;
+      border-radius: 8px;
+      border: 2px solid #334155;
+      background: #0f172a;
+      color: white;
+      font-size: 1.1rem;
+      text-align: center;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin: 6px 0;
+      border: none;
+      border-radius: 8px;
+      font-size: 1.05rem;
+      font-weight: bold;
+      cursor: pointer;
+      color: white;
+      background: var(--primary);
+      transition: transform 0.05s, background 0.2s;
+    }
+
+    button:hover:not(:disabled) { background: var(--primary-hover); }
+    button:active:not(:disabled) { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover:not(:disabled) { background: #334155; }
+    .btn-warning { background: var(--warning); color: #000; }
+    .btn-warning:hover:not(:disabled) { background: #d97706; }
+    .btn-success { background: var(--success); color: #000; }
+    .btn-success:hover:not(:disabled) { background: #059669; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover:not(:disabled) { background: var(--danger-dark); }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .room-code-box {
+      flex: 1;
+      background: #0f172a;
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px dashed #334155;
+    }
+
+    .room-code {
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: 5px;
+      color: var(--warning);
+    }
+
+    .timer-config {
+      background: #0f172a;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 2px solid #334155;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .timer-config label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: bold;
+    }
+
+    .timer-config input {
+      width: 75px;
+      padding: 6px;
+      margin: 0;
+      font-size: 1.1rem;
+      font-weight: bold;
+    }
+
+    .lock-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #0f172a;
+      border: 2px solid #334155;
+      border-radius: 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+    }
+
+    .lock-banner.locked {
+      border-color: var(--danger);
+    }
+
+    .lock-banner.open {
+      border-color: var(--success);
+    }
+
+    .lock-status-text {
+      text-align: left;
+      font-size: 0.9rem;
+      font-weight: bold;
+    }
+
+    .lock-toggle-btn {
+      width: auto;
+      padding: 10px 16px;
+      margin: 0;
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+
+    .winner-box {
+      background: #0f172a;
+      border: 3px solid var(--success);
+      border-radius: 12px;
+      padding: 20px 15px;
+      margin: 15px 0;
+    }
+
+    .winner-box.waiting {
+      border-color: #334155;
+    }
+
+    .winner-box.reading-lock {
+      border-color: var(--danger);
+    }
+
+    .winner-name {
+      font-size: 2.3rem;
+      font-weight: 900;
+      color: var(--success);
+      word-break: break-word;
+    }
+
+    .winner-time {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-top: 4px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .countdown-wrap {
+      margin-top: 14px;
+    }
+
+    .countdown-text {
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: var(--warning);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .countdown-text.urgent {
+      color: var(--danger);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      background: #1e293b;
+      border-radius: 6px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--warning);
+      width: 100%;
+      transition: width 0.1s linear, background-color 0.2s;
+    }
+
+    .progress-fill.urgent {
+      background: var(--danger);
+    }
+
+    #buzzer-btn {
+      width: 230px;
+      height: 230px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ff6b6b, var(--danger));
+      box-shadow: 0 12px 0 var(--danger-dark), 0 20px 30px rgba(0, 0, 0, 0.5);
+      font-size: 1.8rem;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin: 20px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 6px solid #fca5a5;
+    }
+
+    #buzzer-btn:active:not(:disabled) {
+      transform: translateY(10px);
+      box-shadow: 0 2px 0 var(--danger-dark), 0 5px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    #buzzer-btn:disabled {
+      background: #334155;
+      border-color: #475569;
+      box-shadow: 0 6px 0 #1e293b;
+      color: var(--muted);
+      opacity: 1;
+    }
+
+    .player-score-pill {
+      display: inline-block;
+      background: #0f172a;
+      border: 2px solid #334155;
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-weight: bold;
+      color: var(--warning);
+      margin-bottom: 10px;
+    }
+
+    .player-list {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0 0;
+      text-align: left;
+    }
+
+    .player-list li {
+      background: #0f172a;
+      padding: 10px 12px;
+      margin: 6px 0;
+      border-radius: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .score-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .score-val {
+      min-width: 36px;
+      text-align: center;
+      font-weight: 900;
+      font-size: 1.1rem;
+      color: var(--warning);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn-mini {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      margin: 0;
+      font-size: 1.1rem;
+      line-height: 1;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge-active { background: var(--success); color: #000; }
+    .badge-locked { background: var(--danger); color: #fff; }
+    .badge-queue { background: var(--warning); color: #000; }
+    .badge-ready { background: #334155; color: var(--text); }
+  </style>
+</head>
+<body>
+
+  <!-- 1. LANDING SCREEN -->
+  <div id="view-home" class="card">
+    <h1>🚨 Game Show Buzzer</h1>
+    <p>Host a room on a screen, or join from your phone.</p>
+    <button onclick="startHost()">Host a Game</button>
+    <button class="btn-secondary" onclick="showJoin()">Join as Player</button>
+  </div>
+
+  <!-- 2. JOIN SCREEN -->
+  <div id="view-join" class="card hidden">
+    <h1>Join Game</h1>
+    <input type="text" id="input-room" placeholder="4-LETTER ROOM CODE" maxlength="4" style="text-transform: uppercase;" />
+    <input type="text" id="input-name" placeholder="Your Name" maxlength="18" />
+    <button onclick="joinGame()">Enter Room</button>
+    <button class="btn-secondary" onclick="goHome()">Back</button>
+    <div id="join-status" style="color: var(--warning); margin-top: 10px;"></div>
+  </div>
+
+  <!-- 3. HOST / MODERATOR VIEW -->
+  <div id="view-host" class="card hidden">
+    <div class="top-bar">
+      <div class="room-code-box">
+        <div style="font-size: 0.75rem; color: var(--muted); font-weight: bold;">ROOM CODE</div>
+        <div id="host-room-code" class="room-code">----</div>
+      </div>
+      <div class="timer-config">
+        <label for="input-timer-sec">ANSWER TIMER (S)</label>
+        <input type="number" id="input-timer-sec" value="10" min="3" max="60" />
+      </div>
+    </div>
+
+    <!-- Question Reading Lockout Control -->
+    <div id="host-lock-banner" class="lock-banner locked">
+      <div class="lock-status-text">
+        <div id="host-lock-title" style="color: var(--danger);">🔒 BUZZERS LOCKED</div>
+        <div id="host-lock-sub" style="font-size: 0.78rem; color: var(--muted); font-weight: normal;">
+          Read the question, then unlock buzzers
+        </div>
+      </div>
+      <button id="btn-toggle-lock" class="lock-toggle-btn btn-success" onclick="toggleGlobalLock()">
+        🔓 Unlock Buzzers
+      </button>
+    </div>
+
+    <div id="host-winner-box" class="winner-box reading-lock">
+      <div id="host-prompt-label" style="color: var(--danger); font-size: 0.9rem;">READING QUESTION (LOCKED)</div>
+      <div id="host-winner-name" class="winner-name" style="color: var(--muted);">—</div>
+      <div id="host-winner-time" class="winner-time"></div>
+
+      <div id="host-countdown-wrap" class="countdown-wrap hidden">
+        <div id="host-countdown-text" class="countdown-text">10.0s</div>
+        <div class="progress-track">
+          <div id="host-progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 8px;">
+      <button id="btn-correct" class="btn-success" onclick="hostCorrectAnswer()" disabled>Correct (+1)</button>
+      <button id="btn-next" class="btn-warning" onclick="hostNextPlayer()" disabled>Wrong / Next</button>
+      <button id="btn-reset" class="btn-secondary" onclick="hostResetRound()">New Question</button>
+    </div>
+
+    <h3 style="margin-top: 22px; text-align: left; font-size: 1rem; color: var(--muted);">
+      Scoreboard & Speed Order (<span id="player-count">0</span>)
+    </h3>
+    <ul id="host-player-list" class="player-list"></ul>
+  </div>
+
+  <!-- 4. PLAYER VIEW -->
+  <div id="view-player" class="card hidden">
+    <h2 id="player-display-name">Player</h2>
+    <p id="player-room-label" style="margin-bottom: 8px;">Room: ----</p>
+    <div class="player-score-pill">Score: <span id="player-score-display">0</span></div>
+
+    <div id="player-countdown-wrap" class="countdown-wrap hidden" style="margin-bottom: 10px;">
+      <div id="player-countdown-text" class="countdown-text">10.0s</div>
+      <div class="progress-track">
+        <div id="player-progress-fill" class="progress-fill"></div>
+      </div>
+    </div>
+
+    <button id="buzzer-btn" onclick="pressBuzzer()" disabled>WAIT</button>
+
+    <div id="player-feedback" style="font-size: 1.15rem; font-weight: bold; min-height: 30px;">
+      Connecting...
+    </div>
+  </div>
+
+  <script>
+    const APP_PREFIX = "gs-buzzer-v4-";
+    let peer = null;
+    let isHost = false;
+
+    // Host State
+    let connections = {}; // peerId -> { conn, name, lockedOut, score }
+    let buzzQueue = [];   // Array of { id, time } sorted strictly by fastest time
+    let buzzersLocked = true; // Starts locked so host can read the question first
+    let roundStartTime = Date.now();
+    let timerInterval = null;
+    let activeDeadline = null;
+    let activeDurationMs = 10000;
+    let lastBeepSecond = null;
+
+    // Player State
+    let hostConn = null;
+    let myName = "";
+    let canBuzz = false;
+    let playerTimerInterval = null;
+    let playerDeadline = null;
+    let playerDurationMs = 10000;
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(type) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'buzz') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(90, audioCtx.currentTime + 0.35);
+        gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.35);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } else if (type === 'wrong') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(110, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      } else if (type === 'correct') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1);
+        osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2);
+        gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.4);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      } else if (type === 'unlock') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime + 0.08);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.2);
+      } else if (type === 'reset') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, audioCtx.currentTime);
+        osc.frequency.setValueAtTime(780, audioCtx.currentTime + 0.1);
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.25);
+      } else if (type === 'tick') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.08);
+      }
+    }
+
+    function showView(id) {
+      ['view-home', 'view-join', 'view-host', 'view-player'].forEach(v => {
+        document.getElementById(v).classList.add('hidden');
+      });
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function goHome() {
+      stopHostTimer();
+      stopPlayerTimer();
+      if (peer) peer.destroy();
+      showView('view-home');
+    }
+
+    function showJoin() {
+      showView('view-join');
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+      let code = "";
+      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    function getConfiguredTimerMs() {
+      const val = parseInt(document.getElementById('input-timer-sec').value, 10);
+      const sec = isNaN(val) ? 10 : Math.min(60, Math.max(3, val));
+      return sec * 1000;
+    }
+
+    // ==========================================
+    // HOST LOCKOUT & TIMER LOGIC
+    // ==========================================
+    function toggleGlobalLock() {
+      buzzersLocked = !buzzersLocked;
+      if (!buzzersLocked) {
+        // Reset round start time to the exact moment buzzers are unlocked
+        roundStartTime = Date.now();
+        playSound('unlock');
+      }
+      updateHostUI();
+      broadcastState();
+    }
+
+    function startHostTimer() {
+      stopHostTimer();
+      activeDurationMs = getConfiguredTimerMs();
+      activeDeadline = Date.now() + activeDurationMs;
+      lastBeepSecond = null;
+
+      document.getElementById('host-countdown-wrap').classList.remove('hidden');
+      updateHostTimerVisuals();
+
+      timerInterval = setInterval(() => {
+        const remaining = activeDeadline - Date.now();
+        if (remaining <= 0) {
+          stopHostTimer();
+          hostNextPlayer();
+        } else {
+          const secLeft = Math.ceil(remaining / 1000);
+          if (secLeft <= 3 && secLeft !== lastBeepSecond) {
+            lastBeepSecond = secLeft;
+            playSound('tick');
+          }
+          updateHostTimerVisuals();
+        }
+      }, 50);
+    }
+
+    function stopHostTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+      activeDeadline = null;
+      document.getElementById('host-countdown-wrap').classList.add('hidden');
+    }
+
+    function updateHostTimerVisuals() {
+      if (!activeDeadline) return;
+      const remaining = Math.max(0, activeDeadline - Date.now());
+      const pct = (remaining / activeDurationMs) * 100;
+      const textEl = document.getElementById('host-countdown-text');
+      const fillEl = document.getElementById('host-progress-fill');
+
+      textEl.textContent = (remaining / 1000).toFixed(1) + "s";
+      fillEl.style.width = pct + "%";
+
+      if (remaining <= 3000) {
+        textEl.classList.add('urgent');
+        fillEl.classList.add('urgent');
+      } else {
+        textEl.classList.remove('urgent');
+        fillEl.classList.remove('urgent');
+      }
+    }
+
+    function startHost() {
+      isHost = true;
+      buzzersLocked = true;
+      roundStartTime = Date.now();
+      const roomCode = generateRoomCode();
+      document.getElementById('host-room-code').textContent = roomCode;
+      showView('view-host');
+      updateHostUI();
+
+      peer = new Peer(APP_PREFIX + roomCode);
+
+      peer.on('error', (err) => {
+        if (err.type === 'unavailable-id') {
+          peer.destroy();
+          startHost();
+        } else {
+          alert("Network error: " + err.type);
+        }
+      });
+
+      peer.on('connection', (conn) => {
+        conn.on('data', (data) => handleHostData(conn, data));
+        conn.on('close', () => {
+          const wasActive = buzzQueue.length > 0 && buzzQueue[0].id === conn.peer;
+          delete connections[conn.peer];
+          buzzQueue = buzzQueue.filter(item => item.id !== conn.peer);
+
+          if (wasActive) {
+            if (buzzQueue.length > 0) {
+              startHostTimer();
+            } else {
+              stopHostTimer();
+            }
+          }
+          updateHostUI();
+          broadcastState();
+        });
+      });
+    }
+
+    function handleHostData(conn, data) {
+      if (data.type === 'join') {
+        connections[conn.peer] = {
+          conn: conn,
+          name: data.name || "Player",
+          lockedOut: false,
+          score: 0
+        };
+        updateHostUI();
+        broadcastState();
+      }
+
+      if (data.type === 'buzz') {
+        const player = connections[conn.peer];
+        // Ignore buzzes while host has buzzers locked or if player already missed
+        if (buzzersLocked || !player || player.lockedOut) return;
+
+        if (!buzzQueue.some(item => item.id === conn.peer)) {
+          const buzzTime = Date.now();
+          const wasEmpty = buzzQueue.length === 0;
+
+          buzzQueue.push({ id: conn.peer, time: buzzTime });
+          buzzQueue.sort((a, b) => a.time - b.time);
+
+          if (wasEmpty) {
+            playSound('buzz');
+            startHostTimer();
+          }
+          updateHostUI();
+          broadcastState();
+        }
+      }
+    }
+
+    function hostCorrectAnswer() {
+      if (buzzQueue.length === 0) return;
+      const winnerId = buzzQueue[0].id;
+      if (connections[winnerId]) {
+        connections[winnerId].score += 1;
+      }
+      playSound('correct');
+      stopHostTimer();
+      roundStartTime = Date.now();
+      buzzQueue = [];
+      buzzersLocked = true; // Auto-lock for the next question
+      Object.values(connections).forEach(p => p.lockedOut = false);
+      updateHostUI();
+      broadcastState();
+    }
+
+    function hostNextPlayer() {
+      if (buzzQueue.length === 0) return;
+      playSound('wrong');
+
+      const wrongEntry = buzzQueue.shift();
+      if (wrongEntry && connections[wrongEntry.id]) {
+        connections[wrongEntry.id].lockedOut = true;
+      }
+
+      if (buzzQueue.length > 0) {
+        setTimeout(() => playSound('buzz'), 300);
+        startHostTimer();
+      } else {
+        stopHostTimer();
+      }
+
+      updateHostUI();
+      broadcastState();
+    }
+
+    function hostResetRound() {
+      playSound('reset');
+      stopHostTimer();
+      roundStartTime = Date.now();
+      buzzQueue = [];
+      buzzersLocked = true; // Auto-lock so host can read the new question
+      Object.values(connections).forEach(p => p.lockedOut = false);
+      updateHostUI();
+      broadcastState();
+    }
+
+    function adjustScore(peerId, delta) {
+      if (!connections[peerId]) return;
+      connections[peerId].score += delta;
+      updateHostUI();
+      broadcastState();
+    }
+
+    function broadcastState() {
+      const currentWinnerEntry = buzzQueue[0] || null;
+      const currentWinnerId = currentWinnerEntry ? currentWinnerEntry.id : null;
+      const currentWinnerName = currentWinnerId && connections[currentWinnerId]
+        ? connections[currentWinnerId].name
+        : null;
+      const remainingMs = activeDeadline ? Math.max(0, activeDeadline - Date.now()) : 0;
+
+      Object.entries(connections).forEach(([peerId, player]) => {
+        const queueIndex = buzzQueue.findIndex(item => item.id === peerId);
+        player.conn.send({
+          type: 'state',
+          buzzersLocked: buzzersLocked,
+          lockedOut: player.lockedOut,
+          score: player.score,
+          queuePosition: queueIndex >= 0 ? queueIndex + 1 : null,
+          winnerId: currentWinnerId,
+          winnerName: currentWinnerName,
+          remainingMs: remainingMs,
+          durationMs: activeDurationMs
+        });
+      });
+    }
+
+    function formatOrdinal(n) {
+      const s = ["th", "st", "nd", "rd"];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]);
+    }
+
+    function updateHostUI() {
+      const lockBanner = document.getElementById('host-lock-banner');
+      const lockTitle = document.getElementById('host-lock-title');
+      const lockSub = document.getElementById('host-lock-sub');
+      const toggleBtn = document.getElementById('btn-toggle-lock');
+
+      if (buzzersLocked) {
+        lockBanner.classList.add('locked');
+        lockBanner.classList.remove('open');
+        lockTitle.textContent = "🔒 BUZZERS LOCKED";
+        lockTitle.style.color = "var(--danger)";
+        lockSub.textContent = "Players cannot buzz while you read";
+        toggleBtn.textContent = "🔓 Unlock Buzzers";
+        toggleBtn.className = "lock-toggle-btn btn-success";
+      } else {
+        lockBanner.classList.remove('locked');
+        lockBanner.classList.add('open');
+        lockTitle.textContent = "🔓 BUZZERS OPEN";
+        lockTitle.style.color = "var(--success)";
+        lockSub.textContent = "Players can buzz in now";
+        toggleBtn.textContent = "🔒 Lock Buzzers";
+        toggleBtn.className = "lock-toggle-btn btn-danger";
+      }
+
+      const winnerBox = document.getElementById('host-winner-box');
+      const promptLabel = document.getElementById('host-prompt-label');
+      const winnerNameEl = document.getElementById('host-winner-name');
+      const winnerTimeEl = document.getElementById('host-winner-time');
+      const btnNext = document.getElementById('btn-next');
+      const btnCorrect = document.getElementById('btn-correct');
+
+      if (buzzQueue.length > 0 && connections[buzzQueue[0].id]) {
+        const activeEntry = buzzQueue[0];
+        const activePlayer = connections[activeEntry.id];
+        const lockedOutCount = Object.values(connections).filter(p => p.lockedOut).length;
+        const turnNumber = lockedOutCount + 1;
+
+        winnerBox.classList.remove('waiting', 'reading-lock');
+        promptLabel.textContent = turnNumber === 1
+          ? "1ST FASTEST — ANSWERING NOW:"
+          : `${formatOrdinal(turnNumber).toUpperCase()} FASTEST — ANSWERING NOW:`;
+        promptLabel.style.color = "var(--muted)";
+        winnerNameEl.textContent = activePlayer.name;
+        winnerNameEl.style.color = "var(--success)";
+
+        const elapsedSec = ((activeEntry.time - roundStartTime) / 1000).toFixed(2);
+        winnerTimeEl.textContent = `Buzzed ${elapsedSec}s after unlock`;
+        btnNext.disabled = false;
+        btnCorrect.disabled = false;
+      } else if (buzzersLocked) {
+        winnerBox.classList.remove('waiting');
+        winnerBox.classList.add('reading-lock');
+        promptLabel.textContent = "READING QUESTION (BUZZERS LOCKED)";
+        promptLabel.style.color = "var(--danger)";
+        winnerNameEl.textContent = "—";
+        winnerNameEl.style.color = "var(--muted)";
+        winnerTimeEl.textContent = "";
+        btnNext.disabled = true;
+        btnCorrect.disabled = true;
+      } else {
+        winnerBox.classList.remove('reading-lock');
+        winnerBox.classList.add('waiting');
+        promptLabel.textContent = "WAITING FOR BUZZ...";
+        promptLabel.style.color = "var(--muted)";
+        winnerNameEl.textContent = "—";
+        winnerNameEl.style.color = "var(--muted)";
+        winnerTimeEl.textContent = "";
+        btnNext.disabled = true;
+        btnCorrect.disabled = true;
+      }
+
+      const listEl = document.getElementById('host-player-list');
+      const entries = Object.entries(connections).sort(([idA, pA], [idB, pB]) => {
+        const idxA = buzzQueue.findIndex(q => q.id === idA);
+        const idxB = buzzQueue.findIndex(q => q.id === idB);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        if (pB.score !== pA.score) return pB.score - pA.score;
+        return pA.name.localeCompare(pB.name);
+      });
+
+      document.getElementById('player-count').textContent = entries.length;
+      listEl.innerHTML = "";
+
+      const firstBuzzTime = buzzQueue.length > 0 ? buzzQueue[0].time : null;
+
+      entries.forEach(([id, p]) => {
+        const li = document.createElement('li');
+        const qIdx = buzzQueue.findIndex(q => q.id === id);
+        let badge = `<span class="badge badge-ready">Ready</span>`;
+
+        if (qIdx === 0) {
+          badge = `<span class="badge badge-active">Answering Now</span>`;
+        } else if (qIdx > 0) {
+          const deltaSec = ((buzzQueue[qIdx].time - firstBuzzTime) / 1000).toFixed(2);
+          badge = `<span class="badge badge-queue">Next (+${deltaSec}s)</span>`;
+        } else if (p.lockedOut) {
+          badge = `<span class="badge badge-locked">Wrong / Locked</span>`;
+        } else if (buzzersLocked) {
+          badge = `<span class="badge badge-locked">Waiting for Unlock</span>`;
+        }
+
+        li.innerHTML = `
+          <div class="player-info">
+            <strong>${escapeHTML(p.name)}</strong>
+            ${badge}
+          </div>
+          <div class="score-controls">
+            <button class="btn-mini btn-secondary" onclick="adjustScore('${id}', -1)" title="Subtract Point">-</button>
+            <span class="score-val">${p.score}</span>
+            <button class="btn-mini btn-success" onclick="adjustScore('${id}', 1)" title="Add Point">+</button>
+          </div>
+        `;
+        listEl.appendChild(li);
+      });
+    }
+
+    // ==========================================
+    // PLAYER TIMER & LOGIC
+    // ==========================================
+    function syncPlayerTimer(remainingMs, durationMs) {
+      stopPlayerTimer();
+      if (!remainingMs || remainingMs <= 0) return;
+
+      playerDurationMs = durationMs || 10000;
+      playerDeadline = Date.now() + remainingMs;
+      document.getElementById('player-countdown-wrap').classList.remove('hidden');
+      updatePlayerTimerVisuals();
+
+      playerTimerInterval = setInterval(() => {
+        if (Date.now() >= playerDeadline) {
+          stopPlayerTimer();
+        } else {
+          updatePlayerTimerVisuals();
+        }
+      }, 50);
+    }
+
+    function stopPlayerTimer() {
+      if (playerTimerInterval) {
+        clearInterval(playerTimerInterval);
+        playerTimerInterval = null;
+      }
+      playerDeadline = null;
+      document.getElementById('player-countdown-wrap').classList.add('hidden');
+    }
+
+    function updatePlayerTimerVisuals() {
+      if (!playerDeadline) return;
+      const remaining = Math.max(0, playerDeadline - Date.now());
+      const pct = (remaining / playerDurationMs) * 100;
+      const textEl = document.getElementById('player-countdown-text');
+      const fillEl = document.getElementById('player-progress-fill');
+
+      textEl.textContent = (remaining / 1000).toFixed(1) + "s";
+      fillEl.style.width = pct + "%";
+
+      if (remaining <= 3000) {
+        textEl.classList.add('urgent');
+        fillEl.classList.add('urgent');
+      } else {
+        textEl.classList.remove('urgent');
+        fillEl.classList.remove('urgent');
+      }
+    }
+
+    function joinGame() {
+      const roomCode = document.getElementById('input-room').value.trim().toUpperCase();
+      myName = document.getElementById('input-name').value.trim();
+      const statusEl = document.getElementById('join-status');
+
+      if (roomCode.length !== 4) {
+        statusEl.textContent = "Please enter a 4-letter room code.";
+        return;
+      }
+      if (!myName) {
+        statusEl.textContent = "Please enter your name.";
+        return;
+      }
+
+      statusEl.textContent = "Connecting to room...";
+      peer = new Peer();
+
+      peer.on('open', () => {
+        hostConn = peer.connect(APP_PREFIX + roomCode);
+
+        hostConn.on('open', () => {
+          hostConn.send({ type: 'join', name: myName });
+          document.getElementById('player-display-name').textContent = myName;
+          document.getElementById('player-room-label').textContent = "Room: " + roomCode;
+          showView('view-player');
+        });
+
+        hostConn.on('data', (data) => {
+          if (data.type === 'state') {
+            updatePlayerUI(data);
+          }
+        });
+
+        hostConn.on('close', () => {
+          alert("Host disconnected!");
+          goHome();
+        });
+      });
+
+      peer.on('error', () => {
+        statusEl.textContent = "Could not find room " + roomCode + ". Check the code and try again.";
+      });
+    }
+
+    function pressBuzzer() {
+      if (!canBuzz || !hostConn) return;
+      canBuzz = false;
+      playSound('buzz');
+      if (navigator.vibrate) navigator.vibrate(200);
+
+      hostConn.send({ type: 'buzz' });
+      const btn = document.getElementById('buzzer-btn');
+      btn.disabled = true;
+      btn.textContent = "BUZZED!";
+    }
+
+    function updatePlayerUI(state) {
+      const btn = document.getElementById('buzzer-btn');
+      const feedback = document.getElementById('player-feedback');
+      document.getElementById('player-score-display').textContent = state.score ?? 0;
+
+      if (state.winnerId && state.remainingMs > 0) {
+        syncPlayerTimer(state.remainingMs, state.durationMs);
+      } else {
+        stopPlayerTimer();
+      }
+
+      if (state.lockedOut) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "LOCKED";
+        feedback.textContent = "Wrong or time ran out! Wait for next question.";
+        feedback.style.color = "var(--danger)";
+        return;
+      }
+
+      if (state.winnerId === peer.id) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "YOUR TURN!";
+        feedback.textContent = "🎉 It's your turn! Answer before time runs out!";
+        feedback.style.color = "var(--success)";
+        if (navigator.vibrate) navigator.vibrate([150, 50, 150]);
+        return;
+      }
+
+      if (state.queuePosition) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = `#${state.queuePosition} IN LINE`;
+        feedback.textContent = `${state.winnerName} is answering. You're #${state.queuePosition} if they miss!`;
+        feedback.style.color = "var(--warning)";
+        return;
+      }
+
+      if (state.buzzersLocked) {
+        canBuzz = false;
+        btn.disabled = true;
+        btn.textContent = "🔒 LOCKED";
+        feedback.textContent = "Listen to the host read the question...";
+        feedback.style.color = "var(--danger)";
+        return;
+      }
+
+      canBuzz = true;
+      btn.disabled = false;
+      btn.textContent = "BUZZ!";
+
+      if (state.winnerName) {
+        feedback.textContent = `${state.winnerName} is answering — Buzz in to get next in line!`;
+        feedback.style.color = "var(--warning)";
+      } else {
+        feedback.textContent = "Ready! Tap to buzz in!";
+        feedback.style.color = "var(--text)";
+      }
+    }
+
+    function escapeHTML(str) {
+      return str.replace(/[&<>'"]/g, tag => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+      }[tag]));
+    }
+  </script>
+</body>
+</html>
