@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order in the House</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #20264f;
+  --muted: #4b5871;
+  --line: #d5dce8;
+  --blue: #264aab;
+  --yellow: #f6dea1;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 50% 20%, #e2ecff 0, transparent 65%),
+    linear-gradient(140deg, #a7bde6, #d3e5e6);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, sans-serif;
+}
+header {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  text-align: center;
+  color: #fff;
+  background: radial-gradient(ellipse at 50% 0, #527bd0, transparent 75%),
+    linear-gradient(115deg, #2b4b91, #294b99 60%, #264987);
+  border-bottom: 5px solid #edc46f;
+  padding: 34px 20px 67px;
+}
+header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-conic-gradient(from -62deg at 50% 8%, #fff0 0deg 15deg, #ffffff13 15deg 25deg);
+  mask-image: linear-gradient(#000, transparent 95%);
+}
+header h1 { text-shadow: 0 3px 0 #203b75; }
+header p { color: #edf3ff; margin-bottom: 0; }
+.civic-emblem {
+  width: 65px;
+  height: 65px;
+  margin: 0 auto 12px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid #f6dea1;
+  background: #294987;
+  box-shadow: 0 0 0 5px #ffffff1a;
+}
+.gavel {
+  position: relative;
+  width: 9px;
+  height: 34px;
+  border-radius: 4px;
+  background: #f8d887;
+  transform: translate(2px, 4px) rotate(-43deg);
+}
+.gavel::before {
+  content: "";
+  position: absolute;
+  width: 33px;
+  height: 15px;
+  left: -12px;
+  top: -2px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #fff0be 20%, #e5ae56 20% 80%, #fff0be 80%);
+}
+h1, h2 { line-height: 1.12; }
+h1 { font-size: clamp(2.3rem, 7vw, 4.5rem); font-weight: 900; letter-spacing: -.045em; margin: 0 0 8px; }
+h2 { margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+main { position: relative; max-width: 1100px; margin: -32px auto 0; padding: 0 20px 24px; }
+#setup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+#setup:not([hidden]):has(#hostSetup[hidden]) { grid-template-columns: minmax(0, 530px); justify-content: center; }
+#setup > section {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border-inline-color: #e2e8f4;
+  border-bottom-color: #d4def0;
+  box-shadow: 0 12px 26px #253e6526;
+}
+@media (max-width: 690px) {
+  #setup { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+section, details {
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 0 #d5dce8;
+}
+#hostSetup { border-top: 7px solid #446bc9; }
+#hostSetup #hostSubmit, #join button[type="submit"] {
+  display: block;
+  width: min(100%, 230px);
+  min-height: 52px;
+  margin: 16px auto 0;
+  font-size: 1.15rem;
+}
+#setup > section:last-child { border-top: 7px solid #008465; }
+#join button[type="submit"] { background: #007d60; box-shadow: 0 3px 0 #005743; }
+#join button[type="submit"]:hover { background: #006d53; }
+.pin-field { text-align: center; font-weight: 750; }
+#code {
+  display: block;
+  width: min(100%, 230px);
+  margin: 5px auto 12px;
+  padding: 8px 10px;
+  min-height: 62px;
+  border-color: #97b4df;
+  background: #edf4ff;
+  color: #214989;
+  text-align: center;
+  text-transform: uppercase;
+  font: 800 1.75rem/1.2 ui-monospace, monospace;
+  letter-spacing: .3em;
+}
+#code::placeholder { color: #627da7; }
+#create { margin-top: 14px; }
+.settings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)); column-gap:12px; }
+#roomSettings { margin-top:16px; }
+#create details { background: #f1efff; padding: 10px 12px; box-shadow: none; }
+summary { cursor: pointer; font-weight: 750; }
+button, input, select, textarea {
+  font: inherit; border: 2px solid var(--line); border-radius: 10px; padding: 9px 12px; max-width: 100%;
+}
+input, select, textarea { width: 100%; background: #f7f9ff; color: var(--ink); }
+label { display: block; margin: 0 0 10px; }
+textarea { resize: vertical; }
+button {
+  background: var(--blue); color: #fff; border-color: transparent; font-weight: 800;
+  cursor: pointer; box-shadow: 0 3px 0 #1539a0;
+}
+button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+button:active:not(:disabled) { transform: translateY(2px); }
+:focus-visible { outline: 3px solid #8621ca; outline-offset: 3px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+#correct { background: #b9e3ca; color: #103e37; box-shadow: 0 3px 0 #279660; }
+#wrong, .red { background: #cc2448; color: #fff; box-shadow: 0 4px 0 #9d1234; }
+#playerWindow, #skip { background: #eef0ff; color: var(--ink); box-shadow: 0 3px 0 #afb8f0; }
+.big { width: 100%; min-height: 95px; font-size: 1.6rem; margin-bottom: 8px; }
+.status { font-weight: 800; }
+.clock { font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 900; }
+.board {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
+  gap: 10px; padding: 0; list-style: none;
+}
+.space {
+  min-height: 106px; padding: 10px; border-radius: 12px;
+  background: #e4edfa; box-shadow: 0 3px 0 #96b4df;
+}
+.space:nth-child(2) { background: #f1e6f3; box-shadow: 0 3px 0 #ba9ebe; }
+.space:nth-child(3) { background: #f6dea1; box-shadow: 0 3px 0 #bb9143; }
+.space:nth-child(4) { background: #e5eafa; box-shadow: 0 3px 0 #9daed7; }
+.space:nth-child(5) { background: #e0efec; box-shadow: 0 3px 0 #90bdb3; }
+.space:nth-child(6) { background: #f5e8df; box-shadow: 0 3px 0 #cba38b; }
+.space:nth-child(7) { background: #f3e7ce; box-shadow: 0 3px 0 #bc9a5d; }
+.space:last-child { background: #dcefdc; box-shadow: 0 3px 0 #81ae84; }
+.space strong { display: block; }
+.token {
+  display: inline-block; background: #264aab; color: #fff; border: 2px solid #fff;
+  border-radius: 20px; padding: 1px 7px; margin: 4px 4px 0 0; font-size: .85rem;
+  font-weight: 750; overflow-wrap: anywhere; max-width: 100%;
+}
+.team-1 { background: #b92173; }
+.team-2 { background: #007968; }
+.team-3 { background: #7431bc; }
+.team-4 { background: #a74100; }
+.team-5 { background: #a71f36; }
+.die {
+  display: inline-grid; place-items: center; width: 52px; height: 52px; border: 2px solid #d5a82d;
+  background: #fff2cf; font-size: 1.4rem; font-weight: 900; border-radius: 12px; margin-right: 10px;
+}
+.question { white-space: pre-wrap; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.error { color: #a21a43; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><span class="civic-emblem" aria-hidden="true"><span class="gavel"></span></span><h1>Order in the House</h1><p>Buzz in. Move your bill through Congress. Make it law.</p></header>
+<main>
+<div id="setup" class="grid">
+<section id="hostSetup"><h2>Host a game</h2>
+<form id="create">
+<div class="settings-grid">
+<label>Game mode<select id="mode"><option value="teams">Teams</option><option value="individual">Individual</option></select></label>
+<label id="countField">Number of teams<select id="teamCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
+<label>Seconds to answer<input id="seconds" type="number" min="5" max="120" value="15" required></label>
+</div>
+<details id="customNames"><summary>Customize team names</summary><div id="teamNames"></div></details>
+<button id="hostSubmit">Host</button><p id="hostError" class="error" role="status"></p>
+</form></section>
+<section><h2>Join as a player</h2>
+<form id="join"><label class="pin-field">Room code<input id="code" maxlength="4" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="••••"></label>
+<label>Your name<input id="name" maxlength="30" required></label>
+<label id="teamField" hidden>Team<select id="team" required disabled></select></label><button type="submit">Join game</button></form>
+<p id="error" class="error" role="status"></p><p class="muted">Open player tabs or windows in the same browser profile as the host.</p></section>
+</div>
+<div id="game" hidden>
+<section><h2 id="room"></h2><p id="identity" class="muted"></p><p id="status" class="status" role="status"></p>
+<div id="hostControls" hidden>
+<details id="roomSettings"><summary>Room settings</summary><p class="muted">Change setup before the first question.</p></details>
+<label>Question text (optional if reading aloud)<textarea id="prompt" maxlength="600" rows="2"></textarea></label>
+<div class="actions"><button id="open">Open buzzers</button><button id="correct">Correct</button><button id="wrong">Wrong / next team</button><button id="skip">Close question</button><button id="playerWindow">Open player tab</button></div>
+</div>
+<p id="question" class="question"></p>
+<p id="timer" class="clock"></p>
+<button id="buzz" class="red big" hidden>Buzz in</button>
+<ol id="queue" aria-label="Buzz order"></ol>
+</section>
+<section><h2>From bill to law</h2><ol id="board" class="board"></ol>
+<p id="event" role="status"></p><span id="face" class="die" aria-label="Die result">–</span><button id="roll" disabled>Roll legislative die</button>
+</section>
+</div>
+<details><summary>How to play</summary>
+<p>The host reads a lawmaking question or types it into the optional question box, then opens the buzzers. First buzz gets the timer. Other teams can queue while the answer is being given. A wrong answer or timeout passes the question to the next team. Each team or individual player gets one attempt per question.</p>
+<p>A correct answer advances your bill one step. This board follows a House-first route. Many bills can also start in the Senate. The first competitor to turn their bill into law wins.</p>
+<p><strong>Legislative die.</strong> At committee, 1–2 require revisions and 3–6 advance the bill. At the President’s desk, 1–2 trigger a veto, 3 represents becoming law without a signature when Congress can receive a returned bill, and 4–6 represent a signature. After a veto, two more correct answers represent two-thirds override votes in the House and Senate.</p>
+<p>These dice rolls simulate possible outcomes for classroom play.</p>
+</details>
+</main>
+<script>
+"use strict";
+
+const stages = ["Idea", "Introduced in House", "Committee", "House passes", "Senate passes", "Identical text", "President’s desk", "Law"];
+const byId = id => document.getElementById(id);
+const prefix = "order-house-v2:";
+const roomCode = new URLSearchParams(location.search).get("room") || "";
+const playerId = Math.random().toString(36).slice(2);
+let state;
+let channel;
+let isHost = false;
+let joined = false;
+
+function commit() {
+  localStorage.setItem(prefix + state.code, JSON.stringify(state));
+  channel.postMessage({type: "state", state});
+  render();
+}
+
+function connect(code) {
+  channel?.close();
+  channel = new BroadcastChannel(prefix + code);
+  channel.onmessage = ({data}) => {
+    if (isHost) {
+      if (data.type === "join") {
+        if (typeof data.id !== "string" || !/^[a-z0-9]+$/.test(data.id) ||
+            Object.hasOwn(state.players, data.id) || typeof data.name !== "string" || !data.name.trim()) return;
+        const name = data.name.trim().slice(0, 30);
+        let team = data.team;
+        if (state.mode === "individual") {
+          if (state.phase === "won") return;
+          team = state.teams.push(makeBill(name)) - 1;
+        } else if (!Number.isInteger(team) || !state.teams[team]) {
+          return;
+        }
+        state.players[data.id] = {team, name};
+        commit();
+      } else if (data.type === "buzz") {
+        buzz(data.id, data.round);
+      }
+    } else if (data.type === "state") {
+      state = data.state;
+      if (joined) render();
+    }
+  };
+}
+
+function makeBill(name) {
+  return {name, stage: 0, override: null};
+}
+
+function createRoom(names, seconds, mode) {
+  let code;
+  do {
+    code = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0");
+  } while (localStorage.getItem(prefix + code));
+  state = {
+    code, seconds, mode, teams: names.map(makeBill),
+    players: {}, phase: "closed", round: 0, queue: [], active: null,
+    deadline: 0, prompt: "", event: "", die: null, pending: null
+  };
+  isHost = true;
+  connect(code);
+  byId("hostSubmit").textContent = "Save settings";
+  byId("roomSettings").append(byId("create"));
+  commit();
+}
+
+function openQuestion() {
+  if (state.phase !== "closed") return;
+  state.round++;
+  state.queue = [];
+  state.active = null;
+  state.prompt = byId("prompt").value.trim();
+  state.phase = "open";
+  commit();
+}
+
+function callNext() {
+  state.active = state.queue.find(entry => !entry.used) || null;
+  if (!state.active) {
+    state.phase = "open";
+    state.deadline = 0;
+    return;
+  }
+  state.active.used = true;
+  state.phase = "answer";
+  state.deadline = Date.now() + state.seconds * 1000;
+}
+
+function buzz(id, round) {
+  const player = Object.hasOwn(state.players, id) && state.players[id];
+  if (!player || round !== state.round || !["open", "answer"].includes(state.phase)) return;
+  if (state.queue.some(entry => entry.team === player.team)) return;
+  state.queue.push({...player, id, used: false});
+  if (state.phase === "open") callNext();
+  commit();
+}
+
+function closeQuestion() {
+  state.phase = "closed";
+  state.active = null;
+  state.deadline = 0;
+  commit();
+}
+
+function win(team) {
+  team.stage = 7;
+  state.phase = "won";
+  state.event += " " + team.name + " wins!";
+}
+
+function grade(correct) {
+  if (state.phase !== "answer") return;
+  if (!correct || Date.now() >= state.deadline) {
+    callNext();
+    commit();
+    return;
+  }
+  const index = state.active.team;
+  const team = state.teams[index];
+  state.active = null;
+  state.deadline = 0;
+  state.phase = "closed";
+  state.die = null;
+  if (team.override !== null) {
+    team.override++;
+    state.event = team.override === 1
+      ? team.name + " secured the House’s two-thirds override vote. The Senate vote is next."
+      : team.name + " secured the Senate’s two-thirds vote. The veto is overridden.";
+    if (team.override === 2) win(team);
+  } else {
+    team.stage++;
+    if (team.stage === 2 || team.stage === 6) {
+      state.pending = index;
+      state.phase = "roll";
+      state.event = team.name + " reached " + stages[team.stage] + ". Roll to see what happens.";
+    } else {
+      state.event = team.name + " advanced to " + stages[team.stage] + ".";
+    }
+  }
+  commit();
+}
+
+function roll() {
+  if (state.phase !== "roll") return;
+  const team = state.teams[state.pending];
+  const die = 1 + Math.floor(Math.random() * 6);
+  state.die = die;
+  state.pending = null;
+  state.phase = "closed";
+  if (team.stage === 2) {
+    if (die <= 2) {
+      team.stage--;
+      state.event = team.name + " must revise its bill. Answer correctly to retry committee.";
+    } else {
+      state.event = team.name + " cleared committee. The House vote is next.";
+    }
+  } else if (die <= 2) {
+    team.override = 0;
+    state.event = team.name + " received a presidential veto. Two correct answers can override it.";
+  } else {
+    state.event = die === 3
+      ? team.name + "’s bill became law without a signature."
+      : "The President signed " + team.name + "’s bill into law.";
+    win(team);
+  }
+  commit();
+}
+
+function render() {
+  byId("setup").hidden = true;
+  byId("game").hidden = false;
+  byId("hostControls").hidden = !isHost;
+  byId("roomSettings").hidden = state.round > 0;
+  byId("buzz").hidden = isHost;
+  byId("room").textContent = "Room " + state.code;
+  const me = state.players[playerId];
+  byId("identity").textContent = isHost ? "Host" : me ? (state.mode === "individual" ? me.name : me.name + " · " + state.teams[me.team].name) : "Joining room…";
+  const messages = {
+    closed: "Buzzers closed", open: "Buzzers open",
+    answer: state.active ? state.active.name + " is answering" : "",
+    roll: "Legislative die ready", won: "Game over"
+  };
+  byId("status").textContent = messages[state.phase];
+  byId("question").textContent = !isHost ? state.prompt : "";
+  byId("open").disabled = state.phase !== "closed";
+  byId("correct").disabled = byId("wrong").disabled = state.phase !== "answer";
+  byId("skip").disabled = !["open", "answer"].includes(state.phase);
+  byId("roll").disabled = !isHost || state.phase !== "roll";
+  byId("buzz").disabled = !me || !["open", "answer"].includes(state.phase) ||
+    state.queue.some(entry => entry.team === me.team);
+  byId("queue").replaceChildren(...state.queue.map(entry => {
+    const item = document.createElement("li");
+    item.textContent = entry.name + (state.mode === "individual" ? "" : " · " + state.teams[entry.team].name) +
+      (state.active?.id === entry.id ? " (answering)" : entry.used ? " (attempted)" : " (waiting)");
+    return item;
+  }));
+  byId("board").replaceChildren(...stages.map((stage, index) => {
+    const space = document.createElement("li");
+    space.className = "space";
+    const label = document.createElement("strong");
+    label.textContent = stage;
+    space.append(label);
+    for (const team of state.teams.filter(team => team.stage === index)) {
+      const token = document.createElement("span");
+      token.className = "token team-" + state.teams.indexOf(team) % 6;
+      token.textContent = team.name + (team.stage === 6 && team.override !== null ? " · Override " + team.override + "/2" : "");
+      space.append(token);
+    }
+    return space;
+  }));
+  byId("event").textContent = state.event;
+  byId("face").textContent = state.die ?? "–";
+  updateClock();
+}
+
+function updateClock() {
+  if (!state) return;
+  const remaining = Math.max(0, state.deadline - Date.now());
+  byId("timer").textContent = state.phase === "answer" ? (remaining / 1000).toFixed(1) + " s" : "";
+  if (isHost && state.phase === "answer" && remaining === 0) grade(false);
+}
+
+function findRoom() {
+  const code = byId("code").value.trim().toUpperCase();
+  const saved = /^[A-Z0-9]{4}$/.test(code) ? localStorage.getItem(prefix + code) : null;
+  const room = saved ? JSON.parse(saved) : null;
+  const team = byId("team");
+  const selected = team.value;
+  team.replaceChildren(...(room?.teams || []).map((entry, index) => new Option(entry.name, index)));
+  if (selected && room?.teams[Number(selected)]) team.value = selected;
+  const chooseTeam = Boolean(room && room.mode !== "individual");
+  byId("teamField").hidden = !chooseTeam;
+  team.disabled = !chooseTeam;
+  byId("error").textContent = code.length === 4 && !room ? "Room not found in this browser profile." : "";
+  return room;
+}
+
+const teamNames = Array(6).fill("");
+function showTeamNames() {
+  const fields = teamNames.slice(0, Number(byId("teamCount").value)).map((name, index) => {
+    const label = document.createElement("label");
+    label.textContent = "Team " + (index + 1);
+    const input = document.createElement("input");
+    input.value = name;
+    input.maxLength = 30;
+    input.oninput = () => { teamNames[index] = input.value; };
+    label.append(input);
+    return label;
+  });
+  byId("teamNames").replaceChildren(...fields);
+}
+
+function showModeSettings() {
+  const individual = byId("mode").value === "individual";
+  byId("countField").hidden = individual;
+  byId("customNames").hidden = individual;
+}
+
+byId("mode").onchange = showModeSettings;
+byId("teamCount").onchange = showTeamNames;
+showTeamNames();
+showModeSettings();
+byId("create").onsubmit = event => {
+  event.preventDefault();
+  const mode = byId("mode").value;
+  const seconds = Number(byId("seconds").value);
+  const names = mode === "teams" ? teamNames.slice(0, Number(byId("teamCount").value))
+    .map((name, index) => name.trim() || "Team " + (index + 1)) : [];
+  if (new Set(names.map(name => name.toLowerCase())).size !== names.length) {
+    byId("hostError").textContent = "Use a different name for each team.";
+    return;
+  }
+  byId("hostError").textContent = "";
+  if (!isHost) {
+    createRoom(names, seconds, mode);
+    return;
+  }
+  if (state.round > 0) return;
+  state.seconds = seconds;
+  const previousMode = state.mode;
+  const players = Object.values(state.players);
+  state.mode = mode;
+  state.teams = mode === "individual" ? players.map(player => makeBill(player.name)) : names.map(makeBill);
+  players.forEach((player, index) => {
+    if (mode === "individual") player.team = index;
+    else if (previousMode !== "teams" || player.team >= names.length) player.team = index % names.length;
+  });
+  byId("hostError").textContent = "Settings saved.";
+  commit();
+};
+byId("code").oninput = findRoom;
+byId("join").onsubmit = event => {
+  event.preventDefault();
+  const team = Number(byId("team").value);
+  const name = byId("name").value.trim();
+  const room = findRoom();
+  if (!room || !name || (room.mode !== "individual" && !room.teams[team])) {
+    byId("error").textContent = !room ? "Enter a room code from the host." : "Enter your name and choose a team.";
+    return;
+  }
+  connect(room.code);
+  state = room;
+  joined = true;
+  channel.postMessage({type: "join", id: playerId, team, name});
+  render();
+};
+byId("open").onclick = openQuestion;
+byId("correct").onclick = () => grade(true);
+byId("wrong").onclick = () => grade(false);
+byId("skip").onclick = closeQuestion;
+byId("roll").onclick = roll;
+byId("buzz").onclick = () => channel.postMessage({type: "buzz", id: playerId, round: state.round});
+byId("playerWindow").onclick = () => {
+  const url = new URL(location.href);
+  url.searchParams.set("room", state.code);
+  window.open(url, "_blank", "noopener");
+};
+if (roomCode) {
+  byId("hostSetup").hidden = true;
+  byId("code").value = roomCode;
+  findRoom();
+}
+setInterval(updateClock, 100);
+</script>
+</body>
+</html>
