@@ -1,223 +1,292 @@
 "use strict";
-const http = require("node:http");
-const {randomBytes, randomInt} = require("node:crypto");
-const fs = require("node:fs");
-const path = require("node:path");
 
-const dataFile = path.join(__dirname, "rooms.json");
-const rooms = new Map();
-const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const idleLimit = 4 * 60 * 60 * 1000;
+const byId = id => document.getElementById(id);
+const roomCode = (new URLSearchParams(location.search).get("room") || "").trim().toUpperCase();
+let state, session, cachedRoom;
+let isHost = false;
+let busy = false;
+let lookupVersion = 0;
+let clockOffset = 0;
 
-function saveRooms() {
+// Wake up Render server immediately when page opens
+fetch("/api/ping").catch(() => {});
+
+async function api(path, body, token) {
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = "Bearer " + token;
+  const response = await fetch("/api/" + path, {
+    headers, method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(new Error(data.error), {status: response.status});
+  return data;
+}
+
+function apply(data) {
+  if (state && state.version > data.state.version) return;
+  state = data.state;
+  clockOffset = data.now - Date.now();
+  byId("connection").textContent = "";
+  render();
+}
+
+function connect(data, host) {
+  session = {code: data.state.code, token: data.token};
+  isHost = host;
   try {
-    const serialized = Array.from(rooms.entries()).map(([code, r]) => [
-      code,
-      {...r, players: Array.from(r.players.entries())}
-    ]);
-    fs.writeFileSync(dataFile, JSON.stringify(serialized));
+    sessionStorage.setItem("oith_session", JSON.stringify({code: session.code, token: session.token, isHost}));
   } catch {}
+  if (host) {
+    byId("hostSubmit").textContent = "Save settings";
+    byId("roomSettings").append(byId("create"));
+  }
+  apply(data);
+  poll(session);
 }
 
-function loadRooms() {
+async function poll(current) {
   try {
-    if (!fs.existsSync(dataFile)) return;
-    const raw = JSON.parse(fs.readFileSync(dataFile, "utf8"));
-    for (const [code, r] of raw) {
-      if (Date.now() - r.lastSeen <= idleLimit) {
-        r.players = new Map(r.players);
-        rooms.set(code, r);
-      }
-    }
-  } catch {}
-}
-loadRooms();
-
-const files = new Map([
-  ["/", ["index.html", "text/html; charset=utf-8"]],
-  ["/index.html", ["index.html", "text/html; charset=utf-8"]],
-  ["/app.js", ["app.js", "text/javascript; charset=utf-8"]]
-].map(([url, [name, mime]]) => [url, {mime, bytes: fs.readFileSync(path.join(__dirname, "public", name))}]));
-
-function send(res, status, data) {
-  res.writeHead(status, {"Content-Type": "application/json", "Cache-Control": "no-store"});
-  res.end(JSON.stringify(data));
-}
-
-function settings(body) {
-  const {mode, seconds} = body;
-  const names = Array.isArray(body.names) ? body.names : [];
-  if (!["teams", "individual"].includes(mode) || !Number.isInteger(seconds) || seconds < 5 || seconds > 120) return;
-  if (mode === "teams" && (names.length < 2 || names.length > 6 ||
-    names.some(name => typeof name !== "string" || !name.trim() || name.length > 30) ||
-    new Set(names.map(name => name.trim().toLowerCase())).size !== names.length)) return;
-  return {mode, seconds, teams: mode === "teams" ? names.map(name => ({name: name.trim()})) : []};
-}
-
-function startNext(room) {
-  room.active = room.queue.find(entry => !entry.used) || null;
-  room.phase = room.active ? "answer" : "open";
-  room.deadline = room.active ? Date.now() + room.seconds * 1000 : 0;
-  if (room.active) room.active.used = true;
-  room.version++;
-  saveRooms();
-}
-
-function close(room) {
-  room.active = null;
-  room.phase = "closed";
-  room.deadline = 0;
-  room.version++;
-  saveRooms();
-}
-
-function state(room, token) {
-  const {code, mode, seconds, teams, phase, round, deadline, result, version} = room;
-  const queue = room.queue.map(({name, team, attempt, used}) => ({name, team, attempt, used}));
-  const active = room.active ? {name: room.active.name, attempt: room.active.attempt} : null;
-  return {now: Date.now(), state: {code, mode, seconds, teams, phase, round, deadline, result, version,
-    queue, active, answer: active?.attempt, me: room.players.get(token)}};
-}
-
-async function readBody(req) {
-  let raw = "";
-  for await (const chunk of req) {
-    raw += chunk;
-    if (Buffer.byteLength(raw) > 8192) throw new Error("Request is too large.");
+    const data = await api("rooms/" + current.code, undefined, current.token);
+    if (session === current) apply(data);
+  } catch (error) {
+    if (session !== current) return;
+    if (error.status === 404) return returnToSetup("The room ended.");
+    byId("connection").textContent = "Connection interrupted. Reconnecting…";
   }
-  const value = JSON.parse(raw);
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid request.");
-  return value;
+  if (session === current) setTimeout(() => poll(current), 250);
 }
 
-function action(res, room, token, body) {
-  const host = token === room.host;
-  const player = room.players.get(token);
-  const {type, round, answer} = body;
-  if (["settings", "open", "close", "correct", "wrong", "end"].includes(type) && !host) {
-    return send(res, 403, {error: "Only the host can do that."});
-  }
-  if (type === "end") {
-    rooms.delete(room.code);
-    saveRooms();
-    return send(res, 200, {ended: true});
-  }
-  if (type === "leave" && player) {
-    room.players.delete(token);
-    room.queue = room.queue.filter(entry => entry.token !== token || entry.used);
-    if (room.active?.token === token) startNext(room);
-    room.version++;
-    saveRooms();
-    return send(res, 200, {ended: true});
-  }
-  if (type === "settings" && room.round === 0) {
-    const updated = settings(body);
-    if (!updated) return send(res, 400, {error: "Check the room settings."});
-    const previousMode = room.mode;
-    Object.assign(room, updated);
-    Array.from(room.players.values()).forEach((entry, index) => {
-      if (room.mode === "individual") entry.team = room.nextIndividual++;
-      else if (previousMode !== "teams" || entry.team >= room.teams.length) entry.team = index % room.teams.length;
-    });
-    room.version++;
-    saveRooms();
-  } else if (type === "open" && round === room.round && room.phase === "closed") {
-    room.round++;
-    room.result = "";
-    room.queue = [];
-    room.phase = "open";
-    room.version++;
-    saveRooms();
-  } else if (type === "close" && round === room.round && room.phase !== "closed") {
-    close(room);
-  } else if ((type === "correct" || type === "wrong") && round === room.round && room.active?.attempt === answer && room.active) {
-    if (type === "wrong") startNext(room);
-    else {
-      room.result = room.active.name + " answered correctly.";
-      close(room);
-    }
-  } else if (type === "buzz" && player && round === room.round && room.phase !== "closed" &&
-      !room.queue.some(entry => entry.team === player.team)) {
-    room.queue.push({...player, token, attempt: room.nextAttempt++, used: false});
-    if (room.phase === "open") startNext(room);
-    room.version++;
-    saveRooms();
-  }
-  return send(res, 200, state(room, token));
-}
-
-const server = http.createServer(async (req, res) => {
-  const url = decodeURIComponent((req.url || "/").split("?")[0]);
-  const file = files.get(url);
-  if (req.method === "GET" && file) {
-    res.writeHead(200, {"Content-Type": file.mime, "Cache-Control": "no-cache"});
-    return res.end(file.bytes);
-  }
+async function action(type, extra = {}) {
+  const current = session;
+  if (!current || busy) return;
+  busy = true;
   try {
-    if (req.method === "POST" && url === "/api/rooms") {
-      const config = settings(await readBody(req));
-      if (!config) return send(res, 400, {error: "Check the room settings."});
-      if (rooms.size >= 100) return send(res, 503, {error: "Room capacity reached. Try again later."});
-      let code;
-      do {
-        code = Array.from({length: 4}, () => codeAlphabet[randomInt(codeAlphabet.length)]).join("");
-      } while (rooms.has(code));
-      const host = randomBytes(24).toString("hex");
-      const room = {...config, code, host, players: new Map(), nextIndividual: 0, nextAttempt: 1,
-        round: 0, version: 0, phase: "closed", queue: [], active: null, deadline: 0, result: "", lastSeen: Date.now()};
-      rooms.set(code, room);
-      saveRooms();
-      return send(res, 201, {...state(room, host), token: host});
-    }
+    const data = await api("rooms/" + current.code + "/action", {
+      type, round: state.round, answer: state.answer, ...extra
+    }, current.token);
+    if (session !== current) return;
+    if (data.ended) returnToSetup(type === "end" ? "Game ended." : "You left the game.");
+    else apply(data);
+  } catch (error) {
+    if (session !== current) return;
+    if (error.status === 404) returnToSetup("The room ended.");
+    else byId("connection").textContent = error.status ? error.message : "Could not reach the server. Try again.";
+  } finally {
+    busy = false;
+  }
+}
 
-    const match = /^\/api\/rooms\/([a-zA-Z0-9\s]{4,8})(?:\/(join|action))?$/.exec(url);
-    const cleanCode = match ? match[1].replace(/\s+/g, "").toUpperCase() : "";
-    const room = cleanCode && rooms.get(cleanCode);
-    if (!room) return send(res, 404, {error: "Room not found."});
-    const token = req.headers.authorization?.match(/^Bearer ([a-f0-9]{48})$/)?.[1];
-    const member = token && (token === room.host || room.players.has(token));
-    if (req.method === "GET" && !match[2] && !token) {
-      return send(res, 200, {code: room.code, mode: room.mode, teams: room.teams});
-    }
+function returnToSetup(message) {
+  session = null;
+  state = null;
+  cachedRoom = null;
+  isHost = false;
+  try { sessionStorage.removeItem("oith_session"); } catch {}
+  for (const id of ["codeDialog", "exitDialog"]) {
+    if (byId(id).open) byId(id).close();
+  }
+  byId("hostSetup").append(byId("create"));
+  byId("hostSubmit").textContent = "Host";
+  byId("hostError").textContent = "";
+  byId("roomSettings").open = false;
+  byId("game").hidden = true;
+  byId("setup").hidden = false;
+  byId("code").value = "";
+  findRoom();
+  byId("error").textContent = message;
+  byId(roomCode ? "code" : "mode").focus();
+}
 
-    const body = req.method === "POST" ? await readBody(req) : null;
-    if (!rooms.has(room.code) || rooms.get(room.code) !== room) return send(res, 404, {error: "Room not found."});
-    if (room.active && Date.now() >= room.deadline) startNext(room);
-    if (req.method === "GET" && !match[2] && member) {
-      if (token === room.host) room.lastSeen = Date.now();
-      return send(res, 200, state(room, token));
+function render() {
+  byId("setup").hidden = true;
+  byId("game").hidden = false;
+  byId("hostControls").hidden = !isHost;
+  byId("roomSettings").hidden = state.round > 0;
+  byId("buzz").hidden = isHost;
+  byId("room").textContent = isHost ? "Host room" : "Room " + state.code;
+  byId("roomCodeButton").hidden = !isHost;
+  byId("roomCodeButton").textContent = "Room code " + state.code;
+  byId("exit").textContent = isHost ? "Exit host" : "Leave game";
+  const me = state.me;
+  byId("identity").textContent = isHost ? "Host" : me ? (state.mode === "individual" ? me.name : me.name + " · " + state.teams[me.team].name) : "Joining room…";
+  const messages = {
+    closed: state.result || "Buzzers closed", open: "Buzzers open",
+    answer: state.active ? state.active.name + " is answering" : ""
+  };
+  byId("status").textContent = messages[state.phase];
+  const acceptingBuzzes = ["open", "answer"].includes(state.phase);
+  byId("open").textContent = acceptingBuzzes ? "Close buzzers" : "Open buzzers";
+  byId("open").setAttribute("aria-pressed", String(acceptingBuzzes));
+  byId("open").disabled = !acceptingBuzzes && state.phase !== "closed";
+  byId("correct").disabled = byId("wrong").disabled = state.phase !== "answer";
+  byId("buzz").disabled = !me || !["open", "answer"].includes(state.phase) ||
+    state.queue.some(entry => entry.team === me.team);
+  byId("queue").replaceChildren(...state.queue.map(entry => {
+    const item = document.createElement("li");
+    item.textContent = entry.name + (state.mode === "individual" ? "" : " · " + state.teams[entry.team].name) +
+      (state.active?.attempt === entry.attempt ? " (answering)" : entry.used ? " (attempted)" : " (waiting)");
+    return item;
+  }));
+  updateClock();
+}
+
+function updateClock() {
+  if (!state) return;
+  const remaining = Math.max(0, state.deadline - Date.now() - clockOffset);
+  byId("timer").textContent = state.phase === "answer" ? (remaining / 1000).toFixed(1) + " s" : "";
+}
+
+async function findRoom() {
+  const input = byId("code");
+  const code = input.value.replace(/\s+/g, "").toUpperCase();
+  if (input.value !== code) input.value = code;
+
+  if (cachedRoom && cachedRoom.code === code) return cachedRoom;
+  cachedRoom = null;
+
+  const version = ++lookupVersion;
+  let room;
+  let message = "";
+  if (/^[A-Z0-9]{4}$/.test(code)) {
+    byId("error").textContent = "Checking room…";
+    try {
+      room = await api("rooms/" + code);
+      cachedRoom = room;
+    } catch (error) {
+      message = error.status === 404 ? "Room not found." : "Could not reach the server.";
     }
-    if (body && match[2] === "join") {
-      const name = typeof body.name === "string" ? body.name.trim() : "";
-      const team = body.team;
-      if (!name || name.length > 30 || (room.mode === "teams" && (!Number.isInteger(team) || !room.teams[team]))) {
-        return send(res, 400, {error: "Enter your name and choose a valid team."});
-      }
-      if (room.players.size >= 60) return send(res, 409, {error: "This room is full."});
-      const key = randomBytes(24).toString("hex");
-      room.players.set(key, {name, team: room.mode === "individual" ? room.nextIndividual++ : team});
-      room.version++;
-      saveRooms();
-      return send(res, 201, {...state(room, key), token: key});
+  } else if (code.length === 4) {
+    message = "Use four letters or numbers.";
+  }
+  if (version !== lookupVersion || session) return room;
+  const team = byId("team");
+  const selected = team.value;
+  team.replaceChildren(...(room?.teams || []).map((entry, index) => new Option(entry.name, index)));
+  if (selected && room?.teams[Number(selected)]) team.value = selected;
+  const chooseTeam = Boolean(room && room.mode === "teams");
+  byId("teamField").hidden = !chooseTeam;
+  team.disabled = !chooseTeam;
+  byId("error").textContent = message;
+  return room;
+}
+
+const teamNames = Array(6).fill("");
+function showTeamNames() {
+  const fields = teamNames.slice(0, Number(byId("teamCount").value)).map((name, index) => {
+    const label = document.createElement("label");
+    label.textContent = "Team " + (index + 1);
+    const input = document.createElement("input");
+    input.value = name;
+    input.maxLength = 30;
+    input.oninput = () => { teamNames[index] = input.value; };
+    label.append(input);
+    return label;
+  });
+  byId("teamNames").replaceChildren(...fields);
+}
+
+function showModeSettings() {
+  const individual = byId("mode").value === "individual";
+  byId("countField").hidden = individual;
+  byId("customNames").hidden = individual;
+}
+
+byId("mode").onchange = showModeSettings;
+byId("teamCount").onchange = showTeamNames;
+showTeamNames();
+showModeSettings();
+
+byId("create").onsubmit = async event => {
+  event.preventDefault();
+  const mode = byId("mode").value;
+  const seconds = Number(byId("seconds").value);
+  const names = mode === "teams" ? teamNames.slice(0, Number(byId("teamCount").value))
+    .map((name, index) => name.trim() || "Team " + (index + 1)) : [];
+  if (new Set(names.map(name => name.toLowerCase())).size !== names.length) {
+    byId("hostError").textContent = "Use a different name for each team.";
+    return;
+  }
+  byId("hostError").textContent = "";
+  const settings = {mode, seconds, names};
+  if (isHost) {
+    await action("settings", settings);
+    return;
+  }
+  if (busy) return;
+  busy = true;
+  byId("hostSubmit").disabled = true;
+  try {
+    connect(await api("rooms", settings), true);
+  } catch (error) {
+    byId("hostError").textContent = error.message || "Could not create room.";
+  } finally {
+    busy = false;
+    byId("hostSubmit").disabled = false;
+  }
+};
+
+byId("code").oninput = findRoom;
+
+byId("join").onsubmit = async event => {
+  event.preventDefault();
+  if (busy) return;
+  busy = true;
+  try {
+    const room = await findRoom();
+    const name = byId("name").value.trim();
+    if (!room || !name) {
+      if (!byId("error").textContent) byId("error").textContent = "Enter the room code and your name.";
+      return;
     }
-    if (body && match[2] === "action" && member && (token === room.host || room.players.has(token))) {
-      return action(res, room, token, body);
+    const team = Number(byId("team").value);
+    connect(await api("rooms/" + room.code + "/join", {name, team}), false);
+  } catch (error) {
+    byId("error").textContent = error.message;
+  } finally {
+    busy = false;
+  }
+};
+
+byId("open").onclick = () => action(state.phase === "closed" ? "open" : "close");
+byId("roomCodeButton").onclick = () => {
+  byId("largeCode").textContent = state.code;
+  byId("codeDialog").showModal();
+};
+byId("exit").onclick = () => {
+  if (isHost) byId("exitDialog").showModal();
+  else action("leave");
+};
+byId("confirmExit").onclick = () => {
+  byId("exitDialog").close();
+  action("end");
+};
+byId("correct").onclick = () => action("correct");
+byId("wrong").onclick = () => action("wrong");
+byId("buzz").onclick = () => action("buzz");
+byId("playerWindow").onclick = () => {
+  const url = new URL(location.href);
+  url.searchParams.set("room", state.code);
+  if (navigator.clipboard) navigator.clipboard.writeText(url.toString()).catch(() => {});
+  window.open(url, "_blank", "noopener");
+};
+
+// Restore session on accidental refresh, or prefill room code from URL
+(async () => {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("oith_session") || "null");
+    if (saved && saved.code && saved.token) {
+      const data = await api("rooms/" + saved.code, undefined, saved.token);
+      connect({...data, token: saved.token}, Boolean(saved.isHost));
+      return;
     }
-    return send(res, 403, {error: "Join the room first."});
   } catch {
-    if (!res.headersSent) send(res, 400, {error: "Invalid request."});
+    try { sessionStorage.removeItem("oith_session"); } catch {}
   }
-});
-setInterval(() => {
-  let changed = false;
-  for (const [code, room] of rooms) {
-    if (Date.now() - room.lastSeen > idleLimit) {
-      rooms.delete(code);
-      changed = true;
-    } else if (room.active && Date.now() >= room.deadline) startNext(room);
-  }
-  if (changed) saveRooms();
-}, 250).unref();
-
-if (require.main === module) server.listen(Number(process.env.PORT) || 3000, "0.0.0.0");
-module.exports = server;
+  if (roomCode) {
+    byId("hostSetup").hidden = true;
+    byId("code").value = roomCode;
+findRoom();
+}
+})();
+setInterval(updateClock, 100);
