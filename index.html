@@ -150,42 +150,11 @@ button:active:not(:disabled) { transform: translateY(2px); }
 .big { width: 100%; min-height: 95px; font-size: 1.6rem; margin-bottom: 8px; }
 .status { font-weight: 800; }
 .clock { font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 900; }
-.board {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 118px), 1fr));
-  gap: 10px; padding: 0; list-style: none;
-}
-.space {
-  min-height: 106px; padding: 10px; border-radius: 12px;
-  background: #e4edfa; box-shadow: 0 3px 0 #96b4df;
-}
-.space:nth-child(2) { background: #f1e6f3; box-shadow: 0 3px 0 #ba9ebe; }
-.space:nth-child(3) { background: #f6dea1; box-shadow: 0 3px 0 #bb9143; }
-.space:nth-child(4) { background: #e5eafa; box-shadow: 0 3px 0 #9daed7; }
-.space:nth-child(5) { background: #e0efec; box-shadow: 0 3px 0 #90bdb3; }
-.space:nth-child(6) { background: #f5e8df; box-shadow: 0 3px 0 #cba38b; }
-.space:nth-child(7) { background: #f3e7ce; box-shadow: 0 3px 0 #bc9a5d; }
-.space:last-child { background: #dcefdc; box-shadow: 0 3px 0 #81ae84; }
-.space strong { display: block; }
-.token {
-  display: inline-block; background: #264aab; color: #fff; border: 2px solid #fff;
-  border-radius: 20px; padding: 1px 7px; margin: 4px 4px 0 0; font-size: .85rem;
-  font-weight: 750; overflow-wrap: anywhere; max-width: 100%;
-}
-.team-1 { background: #b92173; }
-.team-2 { background: #007968; }
-.team-3 { background: #7431bc; }
-.team-4 { background: #a74100; }
-.team-5 { background: #a71f36; }
-.die {
-  display: inline-grid; place-items: center; width: 52px; height: 52px; border: 2px solid #d5a82d;
-  background: #fff2cf; font-size: 1.4rem; font-weight: 900; border-radius: 12px; margin-right: 10px;
-}
 #roomBar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 #room { margin: 0; }
 #roomCodeButton { background: #ecf3ff; color: #214989; box-shadow: 0 3px 0 #b1c3e5; }
 #exit, .dialog-close { background: #eef2f8; color: var(--ink); box-shadow: 0 3px 0 #c1ccdf; }
 #open[aria-pressed="true"] { background: #a32649; box-shadow: 0 3px 0 #781532; }
-#perk { margin: 10px 0; background: #f6dea1; color: #483712; box-shadow: 0 3px 0 #bb9143; }
 dialog { border: 0; border-radius: 18px; padding: 24px; color: var(--ink); text-align: center; }
 dialog::backdrop { background: #303642b8; backdrop-filter: grayscale(1); }
 #codeDialog { width: min(94vw, 1300px); height: 90dvh; max-height: none; background: #f1f5fd; }
@@ -200,7 +169,7 @@ dialog::backdrop { background: #303642b8; backdrop-filter: grayscale(1); }
 </style>
 </head>
 <body>
-<header><span class="civic-emblem" aria-hidden="true"><span class="gavel"></span></span><h1>Order in the House</h1><p>Buzz in. Move your bill through Congress. Make it law.</p></header>
+<header><span class="civic-emblem" aria-hidden="true"><span class="gavel"></span></span><h1>Order in the House</h1><p>Classroom game-show buzzer</p></header>
 <main>
 <div id="setup" class="grid">
 <section id="hostSetup"><h2>Host a game</h2>
@@ -227,18 +196,13 @@ dialog::backdrop { background: #303642b8; backdrop-filter: grayscale(1); }
 </div>
 <p id="timer" class="clock"></p>
 <button id="buzz" class="red big" hidden>Buzz in</button>
-<button id="perk" hidden>Use Floor Time · +5 seconds</button>
 <ol id="queue" aria-label="Buzz order"></ol>
 </section>
-<section><h2>From bill to law</h2><ol id="board" class="board"></ol>
-<p id="event" role="status"></p><span id="face" class="die" aria-label="Die result">–</span><button id="roll" disabled>Roll legislative die</button>
-</section>
+
 </div>
 <details><summary>How to play</summary>
 <p>The host reads a lawmaking question aloud, then opens the buzzers. First buzz gets the timer. Other teams can queue while the answer is being given. A wrong answer or timeout passes the question to the next team. Each team or individual player gets one attempt per question.</p>
-<p>A correct answer advances your bill one step. This board follows a House-first route. Many bills can also start in the Senate. The first competitor to turn their bill into law wins.</p>
-<p><strong>Legislative die.</strong> At committee, 1–2 require revisions and 3–6 advance the bill. At the President’s desk, 1–2 trigger a veto, 3 represents becoming law without a signature when Congress can receive a returned bill, and 4–6 represent a signature. After a veto, two more correct answers represent two-thirds override votes in the House and Senate.</p>
-<p>Clearing committee earns a one-use <strong>Floor Time</strong> perk. Use it to add five seconds while you or a teammate is answering.</p>
+
 </details>
 </main>
 <dialog id="codeDialog" aria-labelledby="codeTitle"><form method="dialog"><button class="dialog-close">Close</button></form><h2 id="codeTitle">Room code</h2><div id="largeCode"></div></dialog>
@@ -246,9 +210,8 @@ dialog::backdrop { background: #303642b8; backdrop-filter: grayscale(1); }
 <script>
 "use strict";
 
-const stages = ["Idea", "Introduced in House", "Committee", "House passes", "Senate passes", "Identical text", "President’s desk", "Law"];
 const byId = id => document.getElementById(id);
-const prefix = "order-house-v2:";
+const prefix = "order-house-buzzer:";
 const roomCode = new URLSearchParams(location.search).get("room") || "";
 const playerId = Math.random().toString(36).slice(2);
 let state;
@@ -273,8 +236,7 @@ function connect(code) {
         const name = data.name.trim().slice(0, 30);
         let team = data.team;
         if (state.mode === "individual") {
-          if (state.phase === "won") return;
-          team = state.teams.push(makeBill(name)) - 1;
+          team = state.teams.push({name}) - 1;
         } else if (!Number.isInteger(team) || !state.teams[team]) {
           return;
         }
@@ -284,8 +246,6 @@ function connect(code) {
         buzz(data.id, data.round);
       } else if (data.type === "leave") {
         removePlayer(data.id);
-      } else if (data.type === "perk") {
-        usePerk(data.id, data.round);
       }
     } else if (data.type === "ended") {
       returnToSetup("The host ended the game.");
@@ -296,19 +256,15 @@ function connect(code) {
   };
 }
 
-function makeBill(name) {
-  return {name, stage: 0, override: null, floorTime: false};
-}
-
 function createRoom(names, seconds, mode) {
   let code;
   do {
     code = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0");
   } while (localStorage.getItem(prefix + code));
   state = {
-    code, seconds, mode, teams: names.map(makeBill),
+    code, seconds, mode, teams: names.map(name => ({name})),
     players: {}, phase: "closed", round: 0, queue: [], active: null,
-    deadline: 0, event: "", die: null, pending: null
+    deadline: 0, result: ""
   };
   isHost = true;
   connect(code);
@@ -320,6 +276,7 @@ function createRoom(names, seconds, mode) {
 function openQuestion() {
   if (state.phase !== "closed") return;
   state.round++;
+  state.result = "";
   state.queue = [];
   state.active = null;
   state.phase = "open";
@@ -356,17 +313,8 @@ function closeQuestion() {
 
 function removePlayer(id) {
   if (!Object.hasOwn(state.players, id)) return;
-  const {team} = state.players[id];
   delete state.players[id];
   state.queue = state.queue.filter(entry => entry.id !== id || entry.used);
-  if (state.mode === "individual") {
-    state.teams[team].retired = true;
-    if (state.pending === team) {
-      state.pending = null;
-      state.phase = "closed";
-      state.event = state.teams[team].name + " left the room.";
-    }
-  }
   if (state.active?.id === id) callNext();
   commit();
 }
@@ -392,27 +340,6 @@ function returnToSetup(message) {
   byId(roomCode ? "code" : "mode").focus();
 }
 
-function canUsePerk(player) {
-  return player && state.phase === "answer" && state.active?.team === player.team &&
-    state.deadline > Date.now() && state.teams[player.team].floorTime;
-}
-
-function usePerk(id, round) {
-  const player = Object.hasOwn(state.players, id) && state.players[id];
-  if (round !== state.round || !canUsePerk(player)) return;
-  const bill = state.teams[player.team];
-  bill.floorTime = false;
-  state.deadline += 5000;
-  state.event = bill.name + " used Floor Time for five extra seconds.";
-  commit();
-}
-
-function win(team) {
-  team.stage = 7;
-  state.phase = "won";
-  state.event += " " + team.name + " wins!";
-}
-
 function grade(correct) {
   if (state.phase !== "answer") return;
   if (!correct || Date.now() >= state.deadline) {
@@ -420,56 +347,8 @@ function grade(correct) {
     commit();
     return;
   }
-  const index = state.active.team;
-  const team = state.teams[index];
-  state.active = null;
-  state.deadline = 0;
-  state.phase = "closed";
-  state.die = null;
-  if (team.override !== null) {
-    team.override++;
-    state.event = team.override === 1
-      ? team.name + " secured the House’s two-thirds override vote. The Senate vote is next."
-      : team.name + " secured the Senate’s two-thirds vote. The veto is overridden.";
-    if (team.override === 2) win(team);
-  } else {
-    team.stage++;
-    if (team.stage === 2 || team.stage === 6) {
-      state.pending = index;
-      state.phase = "roll";
-      state.event = team.name + " reached " + stages[team.stage] + ". Roll to see what happens.";
-    } else {
-      state.event = team.name + " advanced to " + stages[team.stage] + ".";
-    }
-  }
-  commit();
-}
-
-function roll() {
-  if (state.phase !== "roll") return;
-  const team = state.teams[state.pending];
-  const die = 1 + Math.floor(Math.random() * 6);
-  state.die = die;
-  state.pending = null;
-  state.phase = "closed";
-  if (team.stage === 2) {
-    if (die <= 2) {
-      team.stage--;
-      state.event = team.name + " must revise its bill. Answer correctly to retry committee.";
-    } else {
-      team.floorTime = true;
-      state.event = team.name + " cleared committee and earned Floor Time. The House vote is next.";
-    }
-  } else if (die <= 2) {
-    team.override = 0;
-    state.event = team.name + " received a presidential veto. Two correct answers can override it.";
-  } else {
-    state.event = die === 3
-      ? team.name + "’s bill became law without a signature."
-      : "The President signed " + team.name + "’s bill into law.";
-    win(team);
-  }
-  commit();
+  state.result = state.active.name + " answered correctly.";
+  closeQuestion();
 }
 
 function render() {
@@ -485,19 +364,15 @@ function render() {
   const me = state.players[playerId];
   byId("identity").textContent = isHost ? "Host" : me ? (state.mode === "individual" ? me.name : me.name + " · " + state.teams[me.team].name) : "Joining room…";
   const messages = {
-    closed: "Buzzers closed", open: "Buzzers open",
-    answer: state.active ? state.active.name + " is answering" : "",
-    roll: "Legislative die ready", won: "Game over"
+    closed: state.result || "Buzzers closed", open: "Buzzers open",
+    answer: state.active ? state.active.name + " is answering" : ""
   };
   byId("status").textContent = messages[state.phase];
   const acceptingBuzzes = ["open", "answer"].includes(state.phase);
   byId("open").textContent = acceptingBuzzes ? "Close buzzers" : "Open buzzers";
   byId("open").setAttribute("aria-pressed", String(acceptingBuzzes));
   byId("open").disabled = !acceptingBuzzes && state.phase !== "closed";
-  byId("perk").hidden = !me || !state.teams[me.team].floorTime;
-  byId("perk").disabled = !canUsePerk(me);
   byId("correct").disabled = byId("wrong").disabled = state.phase !== "answer";
-  byId("roll").disabled = !isHost || state.phase !== "roll";
   byId("buzz").disabled = !me || !["open", "answer"].includes(state.phase) ||
     state.queue.some(entry => entry.team === me.team);
   byId("queue").replaceChildren(...state.queue.map(entry => {
@@ -506,22 +381,6 @@ function render() {
       (state.active?.id === entry.id ? " (answering)" : entry.used ? " (attempted)" : " (waiting)");
     return item;
   }));
-  byId("board").replaceChildren(...stages.map((stage, index) => {
-    const space = document.createElement("li");
-    space.className = "space";
-    const label = document.createElement("strong");
-    label.textContent = stage;
-    space.append(label);
-    for (const team of state.teams.filter(team => !team.retired && team.stage === index)) {
-      const token = document.createElement("span");
-      token.className = "token team-" + state.teams.indexOf(team) % 6;
-      token.textContent = team.name + (team.stage === 6 && team.override !== null ? " · Override " + team.override + "/2" : "") + (team.floorTime ? " · Floor Time" : "");
-      space.append(token);
-    }
-    return space;
-  }));
-  byId("event").textContent = state.event;
-  byId("face").textContent = state.die ?? "–";
   updateClock();
 }
 
@@ -592,7 +451,7 @@ byId("create").onsubmit = event => {
   const previousMode = state.mode;
   const players = Object.values(state.players);
   state.mode = mode;
-  state.teams = mode === "individual" ? players.map(player => makeBill(player.name)) : names.map(makeBill);
+  state.teams = mode === "individual" ? players.map(player => ({name: player.name})) : names.map(name => ({name}));
   players.forEach((player, index) => {
     if (mode === "individual") player.team = index;
     else if (previousMode !== "teams" || player.team >= names.length) player.team = index % names.length;
@@ -636,10 +495,8 @@ byId("confirmExit").onclick = () => {
   channel.postMessage({type: "ended"});
   returnToSetup("Game ended.");
 };
-byId("perk").onclick = () => channel.postMessage({type: "perk", id: playerId, round: state.round});
 byId("correct").onclick = () => grade(true);
 byId("wrong").onclick = () => grade(false);
-byId("roll").onclick = roll;
 byId("buzz").onclick = () => channel.postMessage({type: "buzz", id: playerId, round: state.round});
 byId("playerWindow").onclick = () => {
   const url = new URL(location.href);
