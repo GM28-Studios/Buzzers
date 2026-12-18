@@ -4,9 +4,35 @@ const {randomBytes, randomInt} = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
+const dataFile = path.join(__dirname, "rooms.json");
 const rooms = new Map();
 const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const idleLimit = 4 * 60 * 60 * 1000;
+
+function saveRooms() {
+  try {
+    const serialized = Array.from(rooms.entries()).map(([code, r]) => [
+      code,
+      {...r, players: Array.from(r.players.entries())}
+    ]);
+    fs.writeFileSync(dataFile, JSON.stringify(serialized));
+  } catch {}
+}
+
+function loadRooms() {
+  try {
+    if (!fs.existsSync(dataFile)) return;
+    const raw = JSON.parse(fs.readFileSync(dataFile, "utf8"));
+    for (const [code, r] of raw) {
+      if (Date.now() - r.lastSeen <= idleLimit) {
+        r.players = new Map(r.players);
+        rooms.set(code, r);
+      }
+    }
+  } catch {}
+}
+loadRooms();
+
 const files = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
@@ -34,6 +60,7 @@ function startNext(room) {
   room.deadline = room.active ? Date.now() + room.seconds * 1000 : 0;
   if (room.active) room.active.used = true;
   room.version++;
+  saveRooms();
 }
 
 function close(room) {
@@ -41,6 +68,7 @@ function close(room) {
   room.phase = "closed";
   room.deadline = 0;
   room.version++;
+  saveRooms();
 }
 
 function state(room, token) {
@@ -71,6 +99,7 @@ function action(res, room, token, body) {
   }
   if (type === "end") {
     rooms.delete(room.code);
+    saveRooms();
     return send(res, 200, {ended: true});
   }
   if (type === "leave" && player) {
@@ -78,6 +107,7 @@ function action(res, room, token, body) {
     room.queue = room.queue.filter(entry => entry.token !== token || entry.used);
     if (room.active?.token === token) startNext(room);
     room.version++;
+    saveRooms();
     return send(res, 200, {ended: true});
   }
   if (type === "settings" && room.round === 0) {
@@ -90,12 +120,14 @@ function action(res, room, token, body) {
       else if (previousMode !== "teams" || entry.team >= room.teams.length) entry.team = index % room.teams.length;
     });
     room.version++;
+    saveRooms();
   } else if (type === "open" && round === room.round && room.phase === "closed") {
     room.round++;
     room.result = "";
     room.queue = [];
     room.phase = "open";
     room.version++;
+    saveRooms();
   } else if (type === "close" && round === room.round && room.phase !== "closed") {
     close(room);
   } else if ((type === "correct" || type === "wrong") && round === room.round && room.active?.attempt === answer && room.active) {
@@ -109,12 +141,13 @@ function action(res, room, token, body) {
     room.queue.push({...player, token, attempt: room.nextAttempt++, used: false});
     if (room.phase === "open") startNext(room);
     room.version++;
+    saveRooms();
   }
   return send(res, 200, state(room, token));
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = (req.url || "/").split("?")[0];
+  const url = decodeURIComponent((req.url || "/").split("?")[0]);
   const file = files.get(url);
   if (req.method === "GET" && file) {
     res.writeHead(200, {"Content-Type": file.mime, "Cache-Control": "no-cache"});
@@ -133,11 +166,13 @@ const server = http.createServer(async (req, res) => {
       const room = {...config, code, host, players: new Map(), nextIndividual: 0, nextAttempt: 1,
         round: 0, version: 0, phase: "closed", queue: [], active: null, deadline: 0, result: "", lastSeen: Date.now()};
       rooms.set(code, room);
+      saveRooms();
       return send(res, 201, {...state(room, host), token: host});
     }
 
-    const match = /^\/api\/rooms\/([A-Z0-9]{4})(?:\/(join|action))?$/.exec(url);
-    const room = match && rooms.get(match[1]);
+    const match = /^\/api\/rooms\/([a-zA-Z0-9\s]{4,8})(?:\/(join|action))?$/.exec(url);
+    const cleanCode = match ? match[1].replace(/\s+/g, "").toUpperCase() : "";
+    const room = cleanCode && rooms.get(cleanCode);
     if (!room) return send(res, 404, {error: "Room not found."});
     const token = req.headers.authorization?.match(/^Bearer ([a-f0-9]{48})$/)?.[1];
     const member = token && (token === room.host || room.players.has(token));
@@ -162,6 +197,7 @@ const server = http.createServer(async (req, res) => {
       const key = randomBytes(24).toString("hex");
       room.players.set(key, {name, team: room.mode === "individual" ? room.nextIndividual++ : team});
       room.version++;
+      saveRooms();
       return send(res, 201, {...state(room, key), token: key});
     }
     if (body && match[2] === "action" && member && (token === room.host || room.players.has(token))) {
@@ -173,10 +209,14 @@ const server = http.createServer(async (req, res) => {
   }
 });
 setInterval(() => {
+  let changed = false;
   for (const [code, room] of rooms) {
-    if (Date.now() - room.lastSeen > idleLimit) rooms.delete(code);
-    else if (room.active && Date.now() >= room.deadline) startNext(room);
+    if (Date.now() - room.lastSeen > idleLimit) {
+      rooms.delete(code);
+      changed = true;
+    } else if (room.active && Date.now() >= room.deadline) startNext(room);
   }
+  if (changed) saveRooms();
 }, 250).unref();
 
 if (require.main === module) server.listen(Number(process.env.PORT) || 3000, "0.0.0.0");
